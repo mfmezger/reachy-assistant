@@ -21,6 +21,7 @@ class ReachyConversationApp:
         self.stt = LocalStt(settings)
         self.llm = LocalLlm(settings)
         self.tts = LocalTts(settings)
+        self._followup_until = 0.0
 
     def run_forever(self) -> None:
         with ReachyAudioClient(self.settings) as reachy:
@@ -53,14 +54,26 @@ class ReachyConversationApp:
                     logger.info("STT returned an empty transcript")
                     continue
                 logger.info("User said:\n{}", transcript)
-                prompt = self._extract_prompt(transcript)
+                prompt, used_wake_phrase, stop_requested = self._resolve_prompt(
+                    transcript,
+                    now=time.monotonic(),
+                )
+                if stop_requested:
+                    logger.info("Stop command matched")
+                    reachy.stop_playback()
+                    self._refresh_followup_window(now=time.monotonic())
+                    continue
                 if prompt is None:
                     logger.info(
-                        "Ignoring utterance without wake phrase '{}'",
+                        "Ignoring utterance outside follow-up window without wake phrase '{}'",
                         self.settings.wake_phrase,
                     )
                     continue
-                logger.info("Wake phrase matched")
+                if used_wake_phrase:
+                    logger.info("Wake phrase matched")
+                else:
+                    logger.info("Accepted follow-up utterance inside active window")
+                self._refresh_followup_window(now=time.monotonic())
                 reply = self.llm.reply(prompt)
                 logger.info("Assistant reply:\n{}", reply)
                 try:
@@ -82,17 +95,37 @@ class ReachyConversationApp:
                 finally:
                     Path(wav_path).unlink(missing_ok=True)
 
-    def _extract_prompt(self, transcript: str) -> str | None:
+    def _resolve_prompt(
+        self,
+        transcript: str,
+        now: float,
+    ) -> tuple[str | None, bool, bool]:
         normalized = self._normalize_text(transcript)
+        stop_requested = self._matches_stop_command(normalized)
+        if stop_requested and self._is_followup_active(now):
+            return None, False, True
+
         wake_phrase = self.settings.normalized_wake_phrase
         if not wake_phrase:
-            return transcript.strip()
+            return transcript.strip(), False, stop_requested
         if wake_phrase not in normalized:
-            return None
+            if self._is_followup_active(now):
+                return transcript.strip(), False, stop_requested
+            return None, False, False
 
         pattern = re.compile(re.escape(self.settings.wake_phrase), re.IGNORECASE)
         stripped = pattern.sub("", transcript, count=1).strip(" ,.:;!?-")
-        return stripped or "Hello."
+        return stripped or "Hello.", True, stop_requested
+
+    def _refresh_followup_window(self, now: float) -> None:
+        self._followup_until = now + self.settings.followup_window_seconds
+
+    def _is_followup_active(self, now: float) -> bool:
+        return now <= self._followup_until
+
+    def _matches_stop_command(self, normalized_transcript: str) -> bool:
+        stop_command = self.settings.normalized_stop_command
+        return bool(stop_command) and normalized_transcript == stop_command
 
     @staticmethod
     def _normalize_text(value: str) -> str:
