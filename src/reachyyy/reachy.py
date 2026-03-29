@@ -6,6 +6,7 @@ from pathlib import Path
 
 from loguru import logger
 import numpy as np
+import requests
 
 from reachyyy.config import Settings
 
@@ -81,6 +82,18 @@ class ReachyAudioClient(AbstractContextManager["ReachyAudioClient"]):
             return
         logger.info("Requesting Reachy speaker playback from local media path: {}", path)
         self._mini.media.play_sound(str(path))
+
+    def stop_playback(self) -> None:
+        assert self._mini is not None
+        daemon_url = getattr(self._mini, "_daemon_http_url", None)
+        if not daemon_url:
+            logger.warning("No daemon URL available to stop playback")
+            return
+        try:
+            requests.post(f"{daemon_url}/api/media/stop_sound", timeout=5).raise_for_status()
+            logger.info("Requested Reachy speaker stop")
+        except Exception as exc:
+            logger.error("Failed to stop Reachy speaker playback: {}", exc)
 
     def _get_sample_rate(self) -> int:
         assert self._mini is not None

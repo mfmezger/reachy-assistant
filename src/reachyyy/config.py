@@ -51,6 +51,8 @@ class Settings:
     torch_dtype: str = os.getenv("MODEL_DTYPE", "bfloat16")
     trust_remote_code: bool = _env_bool("TRUST_REMOTE_CODE", True)
     wake_phrase: str = os.getenv("WAKE_PHRASE", "hello sir")
+    followup_window_seconds: float = float(os.getenv("FOLLOWUP_WINDOW_SECONDS", "20"))
+    stop_command: str = os.getenv("STOP_COMMAND", "stop")
     system_prompt: str = os.getenv(
         "SYSTEM_PROMPT",
         (
@@ -64,6 +66,10 @@ class Settings:
     @property
     def normalized_wake_phrase(self) -> str:
         return _normalize_phrase(self.wake_phrase)
+
+    @property
+    def normalized_stop_command(self) -> str:
+        return _normalize_phrase(self.stop_command)
 
 
 def load_settings() -> Settings:
