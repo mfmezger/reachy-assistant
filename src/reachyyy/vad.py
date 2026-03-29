@@ -19,6 +19,8 @@ class VoiceActivityDetector:
 
     def push(self, chunk: np.ndarray) -> np.ndarray | None:
         mono = self._to_mono(chunk)
+        if mono.size == 0:
+            return None
         level = float(np.sqrt(np.mean(np.square(mono), dtype=np.float64)))
         duration = mono.shape[0] / self.sample_rate
 
@@ -58,6 +60,8 @@ class VoiceActivityDetector:
 
     @staticmethod
     def _to_mono(chunk: np.ndarray) -> np.ndarray:
+        if chunk.ndim == 0 or chunk.size == 0:
+            return np.empty(0, dtype=np.float32)
         if chunk.ndim == 1:
             return chunk.astype(np.float32, copy=False)
-        return chunk.mean(axis=1, dtype=np.float32)
+        return chunk.mean(axis=-1, dtype=np.float32)

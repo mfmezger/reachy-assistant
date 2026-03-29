@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from reachyyy.config import Settings
 
 
@@ -16,15 +18,17 @@ class LocalLlm:
         ]
         result = pipeline(
             prompt,
-            max_new_tokens=256,
+            max_new_tokens=self.settings.llm_max_new_tokens,
             do_sample=True,
-            temperature=0.7,
-            top_p=0.9,
+            temperature=self.settings.llm_temperature,
+            top_p=self.settings.llm_top_p,
         )
         generated = result[0]["generated_text"]
         if isinstance(generated, list):
-            return generated[-1]["content"].strip()
-        return str(generated).strip()
+            text_out = generated[-1]["content"].strip()
+        else:
+            text_out = str(generated).strip()
+        return self._extract_spoken_reply(text_out)
 
     def _get_pipeline(self):
         if self._pipeline is None:
@@ -34,5 +38,41 @@ class LocalLlm:
                 task="text-generation",
                 model=self.settings.llm_model_id,
                 device=self.settings.device,
+                trust_remote_code=self.settings.trust_remote_code,
             )
         return self._pipeline
+
+    @staticmethod
+    def _extract_spoken_reply(text: str) -> str:
+        cleaned = text.strip()
+
+        option_matches = re.findall(
+            r"\*?\s*Option\s*\d+\s*:\*?\s*(.+)",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        if option_matches:
+            return option_matches[0].strip(" \"'")
+
+        lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+        filtered_lines: list[str] = []
+        blocked_prefixes = (
+            "tone:",
+            "content:",
+            "drafting the response:",
+            "analysis:",
+            "reasoning:",
+            "plan:",
+        )
+        for line in lines:
+            if line.lower().startswith(blocked_prefixes):
+                continue
+            filtered_lines.append(line)
+
+        if filtered_lines:
+            candidate = " ".join(filtered_lines)
+        else:
+            candidate = cleaned
+
+        candidate = re.sub(r"\s+", " ", candidate).strip()
+        return candidate.strip(" \"'")

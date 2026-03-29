@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import time
+
+from loguru import logger
+import soundfile as sf
 
 from reachyyy.config import Settings
 from reachyyy.llm import LocalLlm
@@ -20,6 +24,12 @@ class ReachyConversationApp:
 
     def run_forever(self) -> None:
         with ReachyAudioClient(self.settings) as reachy:
+            logger.info(
+                "Connected to Reachy at {}:{} with media backend {}",
+                self.settings.reachy_host,
+                self.settings.reachy_port,
+                self.settings.reachy_media_backend,
+            )
             vad = VoiceActivityDetector(
                 sample_rate=reachy.sample_rate,
                 start_threshold=self.settings.vad_start_threshold,
@@ -27,17 +37,63 @@ class ReachyConversationApp:
                 min_speech_seconds=self.settings.vad_min_speech_seconds,
                 silence_seconds=self.settings.vad_silence_seconds,
             )
+            logger.info("Listening at {} Hz", reachy.sample_rate)
             while True:
-                utterance = vad.push(reachy.read_chunk())
+                chunk = reachy.read_chunk()
+                if chunk.size == 0:
+                    time.sleep(self.settings.record_chunk_seconds / 8.0)
+                    continue
+                utterance = vad.push(chunk)
                 if utterance is None:
                     time.sleep(self.settings.record_chunk_seconds / 8.0)
                     continue
+                logger.info("Detected utterance with {:.2f}s of audio", utterance.shape[0] / reachy.sample_rate)
                 transcript = self.stt.transcribe(utterance, reachy.sample_rate)
                 if not transcript:
+                    logger.info("STT returned an empty transcript")
                     continue
-                reply = self.llm.reply(transcript)
-                wav_path = self.tts.synthesize_to_wav(reply)
+                logger.info("User said:\n{}", transcript)
+                prompt = self._extract_prompt(transcript)
+                if prompt is None:
+                    logger.info(
+                        "Ignoring utterance without wake phrase '{}'",
+                        self.settings.wake_phrase,
+                    )
+                    continue
+                logger.info("Wake phrase matched")
+                reply = self.llm.reply(prompt)
+                logger.info("Assistant reply:\n{}", reply)
                 try:
+                    wav_path = self.tts.synthesize_to_wav(reply)
+                except Exception as exc:
+                    logger.error("TTS failed: {}", exc)
+                    continue
+                try:
+                    frames, sample_rate = sf.info(wav_path).frames, sf.info(wav_path).samplerate
+                    duration = frames / sample_rate if sample_rate else 0.0
+                    logger.info(
+                        "TTS generated WAV: {} ({:.2f}s, {} Hz)",
+                        wav_path,
+                        duration,
+                        sample_rate,
+                    )
                     reachy.play_wav(wav_path)
+                    logger.info("Playback started")
                 finally:
                     Path(wav_path).unlink(missing_ok=True)
+
+    def _extract_prompt(self, transcript: str) -> str | None:
+        normalized = self._normalize_text(transcript)
+        wake_phrase = self.settings.normalized_wake_phrase
+        if not wake_phrase:
+            return transcript.strip()
+        if wake_phrase not in normalized:
+            return None
+
+        pattern = re.compile(re.escape(self.settings.wake_phrase), re.IGNORECASE)
+        stripped = pattern.sub("", transcript, count=1).strip(" ,.:;!?-")
+        return stripped or "Hello."
+
+    @staticmethod
+    def _normalize_text(value: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()

@@ -1,16 +1,57 @@
-# Python-generated files
+# Environment and local config
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
-*.py[oc]
+*.py[cod]
+*.pyd
+*.so
+*.dylib
+.Python
+.python-version
+
+# Packaging and build artifacts
 build/
 dist/
-wheels/
-*.egg-info
+site/
+pip-wheel-metadata/
+*.egg-info/
+.eggs/
 
 # Virtual environments
-.venv
+.venv/
+venv/
+env/
 
-# Local editor settings
+# Tool caches
+.uv-cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Editors and OS files
 .vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
 
-# Local environment files
-.env
+# Logs and local runtime output
+*.log
+*.pid
+*.wav
+*.mp3
+*.flac
+*.tmp
+tmp/
+temp/
