@@ -1,0 +1,32 @@
+[project]
+name = "reachyyy"
+version = "0.1.0"
+description = "Local Linux/NVIDIA speech loop for Reachy Mini"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.2.0",
+    "python-dotenv>=1.1.0",
+    "reachy-mini>=1.6.0",
+    "soundfile>=0.13.1",
+]
+
+[project.scripts]
+reachyyy = "reachyyy.__main__:main"
+
+[dependency-groups]
+gpu = [
+    "accelerate>=1.10.0",
+    "qwen-tts>=0.2.0",
+    "safetensors>=0.6.2",
+    "sentencepiece>=0.2.1",
+    "torch>=2.8.0",
+    "transformers>=4.56.0",
+]
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
