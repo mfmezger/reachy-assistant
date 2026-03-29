@@ -1,7 +1,19 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _normalize_phrase(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
 @dataclass(slots=True)
@@ -18,7 +30,11 @@ class Settings:
     stt_model_id: str = os.getenv(
         "STT_MODEL_ID", "CohereLabs/cohere-transcribe-03-2026"
     )
+    stt_language: str = os.getenv("STT_LANGUAGE", "en")
     llm_model_id: str = os.getenv("LLM_MODEL_ID", "Qwen/Qwen3.5-4B")
+    llm_max_new_tokens: int = int(os.getenv("LLM_MAX_NEW_TOKENS", "512"))
+    llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.3"))
+    llm_top_p: float = float(os.getenv("LLM_TOP_P", "0.8"))
     tts_model_id: str = os.getenv(
         "TTS_MODEL_ID", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
     )
@@ -27,15 +43,27 @@ class Settings:
     tts_style: str = os.getenv(
         "TTS_STYLE", "Speak in a warm, concise, helpful tone."
     )
+    tts_python_bin: str = os.getenv("TTS_PYTHON_BIN", ".venv-tts/bin/python")
+    tts_attn_implementation: str = os.getenv(
+        "TTS_ATTN_IMPLEMENTATION", "flash_attention_2"
+    )
     device: str = os.getenv("MODEL_DEVICE", "cuda:0")
     torch_dtype: str = os.getenv("MODEL_DTYPE", "bfloat16")
+    trust_remote_code: bool = _env_bool("TRUST_REMOTE_CODE", True)
+    wake_phrase: str = os.getenv("WAKE_PHRASE", "hello sir")
     system_prompt: str = os.getenv(
         "SYSTEM_PROMPT",
         (
             "You are Reachy Mini. Reply briefly, clearly, and conversationally. "
-            "Avoid long answers unless the user asks for detail."
+            "Return only the final spoken reply. Do not include reasoning, plans, "
+            "drafts, analysis, bullet points, options, or labels like 'Tone' or "
+            "'Drafting the Response'. Avoid long answers unless the user asks for detail."
         ),
     )
+
+    @property
+    def normalized_wake_phrase(self) -> str:
+        return _normalize_phrase(self.wake_phrase)
 
 
 def load_settings() -> Settings:

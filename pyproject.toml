@@ -5,6 +5,8 @@ description = "Local Linux/NVIDIA speech loop for Reachy Mini"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "librosa>=0.11.0",
+    "loguru>=0.7.3",
     "numpy>=2.2.0",
     "python-dotenv>=1.1.0",
     "reachy-mini>=1.6.0",
@@ -13,11 +15,11 @@ dependencies = [
 
 [project.scripts]
 reachyyy = "reachyyy.__main__:main"
+reachyyy-download-models = "reachyyy.download_models:main"
 
 [dependency-groups]
 gpu = [
     "accelerate>=1.10.0",
-    "qwen-tts>=0.2.0",
     "safetensors>=0.6.2",
     "sentencepiece>=0.2.1",
     "torch>=2.8.0",
@@ -25,8 +27,18 @@ gpu = [
 ]
 
 [tool.uv]
+package = true
 required-environments = [
-    "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
     "sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
+
+[build-system]
+requires = ["setuptools>=80.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

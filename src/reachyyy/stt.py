@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-
 import numpy as np
-import soundfile as sf
 
 from reachyyy.config import Settings
 
@@ -12,27 +8,39 @@ from reachyyy.config import Settings
 class LocalStt:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self._pipeline = None
+        self._processor = None
+        self._model = None
 
     def transcribe(self, audio: np.ndarray, sample_rate: int) -> str:
-        pipeline = self._get_pipeline()
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as handle:
-            temp_path = Path(handle.name)
-        try:
-            sf.write(temp_path, audio, sample_rate)
-            result = pipeline(str(temp_path))
-        finally:
-            temp_path.unlink(missing_ok=True)
-        text = result["text"] if isinstance(result, dict) else str(result)
-        return text.strip()
+        processor, model = self._get_runtime()
+        results = model.transcribe(
+            processor=processor,
+            language=self.settings.stt_language,
+            audio_arrays=[audio],
+            sample_rates=[sample_rate],
+            punctuation=True,
+            compile=False,
+            pipeline_detokenization=False,
+        )
+        if not results:
+            return ""
+        return str(results[0]).strip()
 
-    def _get_pipeline(self):
-        if self._pipeline is None:
-            from transformers import pipeline
+    def _get_runtime(self):
+        if self._processor is None or self._model is None:
+            import torch
+            from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
-            self._pipeline = pipeline(
-                task="automatic-speech-recognition",
-                model=self.settings.stt_model_id,
-                device=self.settings.device,
+            dtype = getattr(torch, self.settings.torch_dtype)
+            self._processor = AutoProcessor.from_pretrained(
+                self.settings.stt_model_id,
+                trust_remote_code=self.settings.trust_remote_code,
             )
-        return self._pipeline
+            self._model = AutoModelForSpeechSeq2Seq.from_pretrained(
+                self.settings.stt_model_id,
+                trust_remote_code=self.settings.trust_remote_code,
+                dtype=dtype,
+            )
+            self._model.to(self.settings.device)
+            self._model.eval()
+        return self._processor, self._model
